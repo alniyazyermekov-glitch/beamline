@@ -16,11 +16,6 @@ single-page web app.
   stress develops
 - Exports a formatted PDF calculation sheet
 
-## Why
-[one sentence: e.g. "Built as a self-directed mechanical engineering
-project — wanted a tool I could actually use for sizing FTC robot
-parts instead of hand-calculating or waiting on ANSYS."]
-
 ## Tech
 Vanilla JS, Three.js for 3D rendering, jsPDF for report export —
 no build step, single HTML file.
