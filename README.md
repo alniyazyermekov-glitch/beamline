@@ -19,3 +19,4 @@ single-page web app.
 ## Tech
 Vanilla JS, Three.js for 3D rendering, jsPDF for report export —
 no build step, single HTML file.
+![screenshot](image_2026-07-21_13-32-00.png)
