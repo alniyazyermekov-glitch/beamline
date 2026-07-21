@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BEAMLINE — 3D Deflection & Stress Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#081420; --bg-2:#0a1a2b; --panel:#0f2135; --panel-2:#0c1a2b;
+    --line:#dce9f7; --line-dim:#5c7c9c; --amber:#f2a94e; --teal:#6fd3c7;
+    --text:#e7eff8; --text-dim:#8ba6c2; --danger:#ef6461;
+    --border:rgba(160,195,230,0.14); --border-strong:rgba(160,195,230,0.28);
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:
+      radial-gradient(1200px 600px at 70% -10%, rgba(111,211,199,0.06), transparent 60%),
+      radial-gradient(1000px 700px at 10% 110%, rgba(242,169,78,0.05), transparent 55%),
+      var(--bg);
+    color:var(--text); font-family:'Inter',sans-serif; min-height:100vh; padding:22px;
+  }
+  .sheet{ max-width:1240px; margin:0 auto; border:1px solid var(--border-strong);
+    background:linear-gradient(180deg, rgba(15,33,53,0.55), rgba(8,20,32,0.55));
+    backdrop-filter:blur(2px); box-shadow:0 30px 80px rgba(0,0,0,0.45); }
+  .titleblock{ display:flex; justify-content:space-between; align-items:flex-end;
+    padding:22px 26px 18px; border-bottom:2px solid var(--line); flex-wrap:wrap; gap:14px; }
+  .brand{ display:flex; align-items:baseline; gap:14px; }
+  .brand h1{ font-family:'Space Mono',monospace; font-size:30px; letter-spacing:3px; margin:0; color:var(--line); }
+  .brand .tag{ font-family:'Space Mono',monospace; font-size:10px; letter-spacing:2px; color:var(--teal);
+    border:1px solid var(--border-strong); padding:3px 8px; }
+  .sub{ font-size:12px; color:var(--text-dim); margin-top:6px; letter-spacing:0.4px; }
+  .meta{ display:flex; gap:22px; font-family:'Space Mono',monospace; font-size:10px; color:var(--text-dim); }
+  .meta div span{ display:block; color:var(--amber); font-size:13px; margin-top:3px; letter-spacing:0.5px; }
+
+  .grid{ display:grid; grid-template-columns:310px 1fr; gap:1px; background:var(--border); }
+  @media (max-width:920px){ .grid{grid-template-columns:1fr;} }
+  .panel{ background:var(--panel-2); padding:22px; }
+  .section-label{ font-family:'Space Mono',monospace; font-size:11px; letter-spacing:1.5px;
+    color:var(--teal); text-transform:uppercase; margin:0 0 14px 0; padding-bottom:7px;
+    border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; }
+  .section-label .n{ color:var(--line-dim); }
+  .field{ margin-bottom:15px; }
+  .field label{ display:block; font-size:11px; color:var(--text-dim); margin-bottom:6px; letter-spacing:0.3px; }
+  .field .unit{ color:var(--line-dim); font-family:'Space Mono',monospace; }
+  select, input[type=number]{ width:100%; background:var(--panel); border:1px solid var(--border);
+    color:var(--text); font-family:'Space Mono',monospace; font-size:13px; padding:9px 10px;
+    border-radius:0; transition:border-color .15s; }
+  select:focus, input:focus{ outline:none; border-color:var(--teal); box-shadow:0 0 0 1px rgba(111,211,199,0.25); }
+  input[readonly]{ color:var(--text-dim); }
+  .row2{ display:grid; grid-template-columns:1fr 1fr; gap:11px; }
+  .divider{ height:24px; }
+  .note{ font-size:11px; color:var(--text-dim); margin-top:12px; line-height:1.55; }
+  .btn{ width:100%; margin-top:8px; padding:11px 12px; background:var(--panel);
+    border:1px solid var(--border-strong); color:var(--line); font-family:'Space Mono',monospace;
+    font-size:12px; letter-spacing:1px; cursor:pointer; transition:all .15s; text-align:left; }
+  .btn:hover{ border-color:var(--teal); color:var(--teal); }
+  .btn.active{ border-color:var(--amber); color:var(--amber); background:rgba(242,169,78,0.06); }
+  .btn-alt:hover{ border-color:var(--amber); color:var(--amber); }
+
+  .output{ padding:0; background:var(--panel-2); }
+  .viewport-wrap{ position:relative; border-bottom:1px solid var(--border); }
+  #viewport{ width:100%; height:420px; display:block; cursor:grab;
+    background:radial-gradient(900px 500px at 60% 0%, rgba(20,45,70,0.9), rgba(6,15,24,1) 70%); }
+  #viewport:active{ cursor:grabbing; }
+  .vp-overlay{ position:absolute; top:14px; left:16px; pointer-events:none; font-family:'Space Mono',monospace; }
+  .vp-overlay .l1{ font-size:11px; letter-spacing:2px; color:var(--text-dim); }
+  .vp-overlay .l2{ font-size:12px; color:var(--line); margin-top:3px; }
+  .vp-hint{ position:absolute; bottom:12px; left:16px; font-size:10px; letter-spacing:1px;
+    color:var(--line-dim); font-family:'Space Mono',monospace; pointer-events:none; }
+  .vp-load{ position:absolute; bottom:30px; left:16px; font-size:13px; letter-spacing:1px;
+    color:var(--amber); font-family:'Space Mono',monospace; pointer-events:none; opacity:0; transition:opacity .2s; }
+  .vp-badges{ position:absolute; top:14px; right:16px; text-align:right; pointer-events:none; }
+  .vp-badge{ font-family:'Space Mono',monospace; margin-bottom:9px; }
+  .vp-badge .k{ font-size:9px; letter-spacing:1.5px; color:var(--text-dim); text-transform:uppercase; }
+  .vp-badge .v{ font-size:17px; color:var(--line); }
+  .vp-badge .v.warn{ color:var(--danger); } .vp-badge .v.ok{ color:var(--teal); }
+  .colorbar{ position:absolute; bottom:14px; right:16px; width:180px; pointer-events:none; }
+  .colorbar .bar{ height:9px; width:100%;
+    background:linear-gradient(90deg, rgb(26,51,140), rgb(0,179,230), rgb(51,204,77), rgb(250,204,26), rgb(230,38,31));
+    border:1px solid var(--border-strong); }
+  .colorbar .lbls{ display:flex; justify-content:space-between; margin-top:4px;
+    font-family:'Space Mono',monospace; font-size:9px; color:var(--text-dim); letter-spacing:0.5px; }
+  .colorbar .cap{ font-family:'Space Mono',monospace; font-size:9px; letter-spacing:1.5px;
+    color:var(--text-dim); text-align:right; margin-bottom:5px; text-transform:uppercase; }
+
+  .diagrams{ display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--border); border-bottom:1px solid var(--border); }
+  @media (max-width:920px){ .diagrams{ grid-template-columns:1fr; } }
+  .diagram-block{ background:var(--panel); }
+  .diagram-header{ display:flex; justify-content:space-between; padding:9px 15px;
+    font-family:'Space Mono',monospace; font-size:11px; color:var(--text-dim); letter-spacing:1px; }
+  .diagram-header b{ color:var(--line); }
+  svg{ display:block; width:100%; height:auto; }
+
+  .results{ display:grid; grid-template-columns:repeat(5,1fr); gap:1px; background:var(--border); }
+  @media (max-width:920px){ .results{ grid-template-columns:repeat(2,1fr);} }
+  .spec{ background:var(--panel); padding:16px 14px; }
+  .spec .k{ font-size:10px; letter-spacing:1px; text-transform:uppercase; color:var(--text-dim); margin-bottom:7px; }
+  .spec .v{ font-family:'Space Mono',monospace; font-size:20px; color:var(--line); }
+  .spec .v.warn{ color:var(--danger); } .spec .v.ok{ color:var(--teal); }
+
+  .foot{ padding:15px 26px; font-size:11px; color:var(--text-dim); border-top:1px solid var(--border);
+    display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+</style>
+</head>
+<body>
+
+<div class="sheet">
+
+  <div class="titleblock">
+    <div>
+      <div class="brand"><h1>BEAMLINE</h1><span class="tag">3D · FEA-STYLE</span></div>
+      <div class="sub">Beam deflection &amp; bending-stress studio — statics / mechanics of materials</div>
+    </div>
+    <div class="meta">
+      <div>UNITS<span>mm · N · MPa</span></div>
+      <div>THEORY<span>Euler–Bernoulli</span></div>
+      <div>MODE<span>Linear-elastic</span></div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="panel">
+      <p class="section-label"><span>Beam Configuration</span><span class="n">01</span></p>
+      <div class="field">
+        <label>Support &amp; loading case</label>
+        <select id="beamType">
+          <option value="cantP">Cantilever — point load at free end</option>
+          <option value="cantU">Cantilever — uniform load (full span)</option>
+          <option value="ssP">Simply supported — point load at center</option>
+          <option value="ssU">Simply supported — uniform load (full span)</option>
+        </select>
+      </div>
+      <div class="field"><label>Span length L <span class="unit">(mm)</span></label>
+        <input type="number" id="length" value="500" min="1" step="1"></div>
+      <div class="field"><label id="loadLabel">Point load P <span class="unit">(N)</span></label>
+        <input type="number" id="loadVal" value="60" step="0.1"></div>
+
+      <div class="divider"></div>
+      <p class="section-label"><span>Cross-Section</span><span class="n">02</span></p>
+      <div class="field"><label>Shape</label>
+        <select id="sectionType">
+          <option value="rect">Rectangular</option>
+          <option value="circ">Circular (solid)</option>
+          <option value="tube">Circular (tube)</option>
+          <option value="custom">Custom I &amp; c</option>
+        </select></div>
+      <div id="sectionFields"></div>
+
+      <div class="divider"></div>
+      <p class="section-label"><span>Material</span><span class="n">03</span></p>
+      <div class="field"><label>Preset</label>
+        <select id="material">
+          <option value="steel">Structural steel (A36)</option>
+          <option value="aluminum">Aluminum 6061-T6</option>
+          <option value="titanium">Titanium Ti-6Al-4V</option>
+          <option value="petg">PETG (3D print)</option>
+          <option value="abs">ABS (3D print)</option>
+          <option value="custom">Custom</option>
+        </select></div>
+      <div class="row2">
+        <div class="field"><label>E <span class="unit">(GPa)</span></label><input type="number" id="matE" value="200" step="0.1"></div>
+        <div class="field"><label>Yield &sigma;<sub>y</sub> <span class="unit">(MPa)</span></label><input type="number" id="matSy" value="250" step="1"></div>
+      </div>
+
+      <div class="divider"></div>
+      <p class="section-label"><span>Analysis &amp; Output</span><span class="n">04</span></p>
+      <div class="field"><label>Failure criterion</label>
+        <select id="criterion">
+          <option value="bending">Bending stress &sigma;</option>
+          <option value="vm">von Mises &sigma;<sub>vm</sub> (incl. shear)</option>
+        </select></div>
+      <button id="btnAnim" class="btn">&#9654;&nbsp; Animate load ramp</button>
+      <button id="btnPDF" class="btn btn-alt">&#8615;&nbsp; Export calc sheet (PDF)</button>
+      <p class="note">Drag to orbit, scroll to zoom. Color maps the selected stress along the span; von Mises adds transverse shear, so it stays high near supports where bending alone drops to zero.</p>
+    </div>
+
+    <div class="output">
+      <div class="viewport-wrap">
+        <canvas id="viewport"></canvas>
+        <div class="vp-overlay">
+          <div class="l1">3D DEFLECTED MODEL</div>
+          <div class="l2" id="vpCase">&mdash;</div>
+        </div>
+        <div class="vp-badges">
+          <div class="vp-badge"><div class="k">Max deflection</div><div class="v" id="vpDefl">&mdash;</div></div>
+          <div class="vp-badge"><div class="k">Factor of safety</div><div class="v" id="vpFOS">&mdash;</div></div>
+        </div>
+        <div class="vp-load" id="vpLoad">LOAD &times;1.00</div>
+        <div class="vp-hint">&#9680; DRAG TO ORBIT &middot; SCROLL TO ZOOM</div>
+        <div class="colorbar">
+          <div class="cap" id="cbCap">Bending stress</div>
+          <div class="bar"></div>
+          <div class="lbls"><span>0</span><span id="cbMax">&mdash; MPa</span></div>
+        </div>
+      </div>
+
+      <div class="diagrams">
+        <div class="diagram-block">
+          <div class="diagram-header"><span>SHEAR V(x)</span><b id="hdrShear">&mdash;</b></div>
+          <svg id="svgShear" viewBox="0 0 350 150"></svg>
+        </div>
+        <div class="diagram-block">
+          <div class="diagram-header"><span>MOMENT M(x)</span><b id="hdrMoment">&mdash;</b></div>
+          <svg id="svgMoment" viewBox="0 0 350 150"></svg>
+        </div>
+      </div>
+
+      <div class="results">
+        <div class="spec"><div class="k">Max deflection</div><div class="v" id="rDefl">&mdash;</div></div>
+        <div class="spec"><div class="k">Max moment</div><div class="v" id="rMoment">&mdash;</div></div>
+        <div class="spec"><div class="k">Max shear</div><div class="v" id="rShear">&mdash;</div></div>
+        <div class="spec"><div class="k" id="rStressK">Max &sigma; bending</div><div class="v" id="rStress">&mdash;</div></div>
+        <div class="spec"><div class="k">Factor of safety</div><div class="v" id="rFOS">&mdash;</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <span>BEAMLINE &middot; single-file 3D engineering tool</span>
+    <span>Linear-elastic, small-deflection theory &mdash; verify load-bearing parts with full FEA.</span>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const materials = {
+  steel:{E:200,Sy:250}, aluminum:{E:69,Sy:276}, titanium:{E:114,Sy:880},
+  petg:{E:2.1,Sy:50}, abs:{E:2.3,Sy:40}, custom:{E:200,Sy:250}
+};
+
+function renderSectionFields(){
+  const t=$('sectionType').value, w=$('sectionFields');
+  if(t==='rect') w.innerHTML=`<div class="row2">
+    <div class="field"><label>Width b <span class="unit">(mm)</span></label><input type="number" id="dim1" value="12" step="0.1"></div>
+    <div class="field"><label>Height h <span class="unit">(mm)</span></label><input type="number" id="dim2" value="24" step="0.1"></div></div>`;
+  else if(t==='circ') w.innerHTML=`<div class="field"><label>Diameter d <span class="unit">(mm)</span></label><input type="number" id="dim1" value="18" step="0.1"></div>`;
+  else if(t==='tube') w.innerHTML=`<div class="row2">
+    <div class="field"><label>Outer d <span class="unit">(mm)</span></label><input type="number" id="dim1" value="22" step="0.1"></div>
+    <div class="field"><label>Inner d <span class="unit">(mm)</span></label><input type="number" id="dim2" value="17" step="0.1"></div></div>`;
+  else w.innerHTML=`<div class="row2">
+    <div class="field"><label>I <span class="unit">(mm&#8308;)</span></label><input type="number" id="dim1" value="5000" step="1"></div>
+    <div class="field"><label>c <span class="unit">(mm)</span></label><input type="number" id="dim2" value="12" step="0.1"></div></div>`;
+  w.querySelectorAll('input').forEach(el=>el.addEventListener('input',compute));
+}
+function getSection(){
+  const t=$('sectionType').value, d1=parseFloat($('dim1').value);
+  const d2=$('dim2')?parseFloat($('dim2').value):null;
+  if(t==='rect') return {I:d1*Math.pow(d2,3)/12, c:d2/2, A:d1*d2, kind:'rect', b:d1, h:d2};
+  if(t==='circ') return {I:Math.PI*Math.pow(d1,4)/64, c:d1/2, A:Math.PI*d1*d1/4, kind:'circ', d:d1};
+  if(t==='tube') return {I:Math.PI*(Math.pow(d1,4)-Math.pow(d2,4))/64, c:d1/2,
+    A:Math.PI*(d1*d1-d2*d2)/4, kind:'tube', d:d1, di:d2};
+  return {I:d1, c:d2, A:null, kind:'custom', h:2*d2, b:2*d2};
+}
+function updateLoadLabel(){
+  const t=$('beamType').value;
+  $('loadLabel').innerHTML = (t==='cantU'||t==='ssU')
+    ? 'Distributed load w <span class="unit">(N/mm)</span>'
+    : 'Point load P <span class="unit">(N)</span>';
+}
+function updateMaterialFields(){
+  const m=$('material').value, mm=materials[m], custom=m==='custom';
+  $('matE').value=mm.E; $('matSy').value=mm.Sy;
+  $('matE').readOnly=!custom; $('matSy').readOnly=!custom;
+}
+
+function getBeamFuncs(type,L,load,E,I){
+  const EI=E*I;
+  if(type==='cantP'){const P=load;return{v:x=>P*x*x*(3*L-x)/(6*EI),M:x=>P*(L-x),V:x=>P,
+    vmax:P*Math.pow(L,3)/(3*EI),Mmax:P*L,Vmax:P,name:'Cantilever \u00b7 point load'};}
+  if(type==='cantU'){const w=load;return{v:x=>w*x*x*(x*x-4*L*x+6*L*L)/(24*EI),M:x=>w*Math.pow(L-x,2)/2,V:x=>w*(L-x),
+    vmax:w*Math.pow(L,4)/(8*EI),Mmax:w*L*L/2,Vmax:w*L,name:'Cantilever \u00b7 uniform load'};}
+  if(type==='ssP'){const P=load;return{v:x=>x<=L/2?P*x*(3*L*L-4*x*x)/(48*EI):P*(L-x)*(3*L*L-4*Math.pow(L-x,2))/(48*EI),
+    M:x=>x<=L/2?P*x/2:P*(L-x)/2,V:x=>x<=L/2?P/2:-P/2,
+    vmax:P*Math.pow(L,3)/(48*EI),Mmax:P*L/4,Vmax:P/2,name:'Simply supported \u00b7 point load'};}
+  const w=load;return{v:x=>w*x*(Math.pow(L,3)-2*L*x*x+Math.pow(x,3))/(24*EI),M:x=>w*x*(L-x)/2,V:x=>w*(L/2-x),
+    vmax:5*w*Math.pow(L,4)/(384*EI),Mmax:w*L*L/8,Vmax:w*L/2,name:'Simply supported \u00b7 uniform load'};
+}
+function sample(fn,L,n){const xs=[],ys=[];for(let i=0;i<=n;i++){const x=L*i/n;xs.push(x);ys.push(fn(x));}return{xs,ys};}
+function fmt(v,d=3){ if(!isFinite(v))return'\u2014'; const a=Math.abs(v);
+  if(a!==0&&(a<0.001||a>100000))return v.toExponential(2); return v.toFixed(d);}
+
+// max von Mises across a section (bending + parabolic transverse shear)
+function stationVonMises(sec, Mx, Vx){
+  if(sec.kind==='custom' || !sec.A) return Math.abs(Mx)*sec.c/sec.I;
+  const I=sec.I, c=sec.c, A=sec.A;
+  const kt = sec.kind==='rect'?1.5 : sec.kind==='circ'?4/3 : 2.0;
+  let best=0; const N=20;
+  for(let k=0;k<=N;k++){
+    const y=-c+2*c*k/N;
+    const sigma=Mx*y/I;
+    const tau=kt*(Vx/A)*(1-(y/c)*(y/c));
+    const vm=Math.sqrt(sigma*sigma+3*tau*tau);
+    if(vm>best)best=vm;
+  }
+  return best;
+}
+// scalar used for coloring / FOS at station x, for the active criterion
+function stationStress(sec, funcs, x, criterion){
+  if(criterion==='vm') return stationVonMises(sec, funcs.M(x), funcs.V(x));
+  return Math.abs(funcs.M(x))*sec.c/sec.I;
+}
+
+function jet(t){ t=Math.max(0,Math.min(1,t));
+  const s=[[0,[0.10,0.20,0.55]],[0.25,[0,0.70,0.90]],[0.5,[0.20,0.80,0.30]],[0.75,[0.98,0.80,0.10]],[1,[0.90,0.15,0.12]]];
+  for(let i=0;i<s.length-1;i++){const a=s[i][0],ca=s[i][1],b=s[i+1][0],cb=s[i+1][1];
+    if(t>=a&&t<=b){const f=(t-a)/(b-a);return ca.map((c,k)=>c+(cb[k]-c)*f);}}
+  return s[s.length-1][1];}
+
+function drawPlot(svgId,xs,ys,L,colorVar){
+  const svg=$(svgId), x0=34,x1=326,base=70;
+  const maxAbs=Math.max(...ys.map(Math.abs),1e-9), scale=42/maxAbs;
+  let d='';
+  xs.forEach((x,i)=>{const px=x0+(x/L)*(x1-x0), py=base-ys[i]*scale; d+=(i===0?'M':'L')+px.toFixed(1)+' '+py.toFixed(1)+' ';});
+  const area=d+`L ${x1} ${base} L ${x0} ${base} Z`;
+  svg.innerHTML=`
+    <line x1="${x0}" y1="${base}" x2="${x1}" y2="${base}" stroke="var(--line-dim)" stroke-width="1"/>
+    <path d="${area}" fill="${colorVar}" opacity="0.16"/>
+    <path d="${d.trim()}" stroke="${colorVar}" stroke-width="2" fill="none"/>
+    <text x="${x0}" y="14" fill="var(--text-dim)" font-family="Space Mono" font-size="9">0</text>
+    <text x="${x1}" y="14" text-anchor="end" fill="var(--text-dim)" font-family="Space Mono" font-size="9">L</text>`;
+}
+
+/* ================= THREE.JS ================= */
+let renderer, scene, camera, beamGroup;
+let orbit={theta:-0.9, phi:1.15, radius:16, target:new THREE.Vector3(0,0,0)};
+let beamData=null;          // {geo, wire, S, P, pyBase[], dyFull[], sFrac[]}
+let anim={on:false, phase:0, last:0};
+
+function initThree(){
+  const canvas=$('viewport');
+  renderer=new THREE.WebGLRenderer({canvas, antialias:true, alpha:true, preserveDrawingBuffer:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+  scene=new THREE.Scene();
+  camera=new THREE.PerspectiveCamera(42, 1, 0.1, 400);
+  scene.add(new THREE.AmbientLight(0xffffff,0.85));
+  const key=new THREE.DirectionalLight(0xffffff,0.55); key.position.set(6,12,8); scene.add(key);
+  const fill=new THREE.DirectionalLight(0x88bbff,0.3); fill.position.set(-8,4,-6); scene.add(fill);
+  const rim=new THREE.DirectionalLight(0xffd9a0,0.25); rim.position.set(0,-6,-10); scene.add(rim);
+  const gh=new THREE.GridHelper(40,40, 0x2a4a68, 0x15293c); gh.position.y=-3.4; scene.add(gh);
+  beamGroup=new THREE.Group(); scene.add(beamGroup);
+  sizeRenderer(); bindOrbit(canvas); animate();
+}
+function sizeRenderer(){
+  const c=$('viewport'), r=c.getBoundingClientRect();
+  const w=r.width||700, h=420;
+  renderer.setSize(w,h,false); camera.aspect=w/h; camera.updateProjectionMatrix();
+}
+function bindOrbit(canvas){
+  let dragging=false, lx=0, ly=0;
+  canvas.addEventListener('pointerdown',e=>{dragging=true;lx=e.clientX;ly=e.clientY;canvas.setPointerCapture(e.pointerId);});
+  canvas.addEventListener('pointerup',()=>{dragging=false;});
+  canvas.addEventListener('pointermove',e=>{ if(!dragging)return;
+    orbit.theta-=(e.clientX-lx)*0.008; orbit.phi-=(e.clientY-ly)*0.008;
+    orbit.phi=Math.max(0.25,Math.min(Math.PI-0.25,orbit.phi)); lx=e.clientX; ly=e.clientY; });
+  canvas.addEventListener('wheel',e=>{ e.preventDefault();
+    orbit.radius*=(1+Math.sign(e.deltaY)*0.08);
+    orbit.radius=Math.max(6,Math.min(45,orbit.radius)); },{passive:false});
+}
+function animate(ts){
+  requestAnimationFrame(animate);
+  const o=orbit;
+  camera.position.set(
+    o.target.x+o.radius*Math.sin(o.phi)*Math.sin(o.theta),
+    o.target.y+o.radius*Math.cos(o.phi),
+    o.target.z+o.radius*Math.sin(o.phi)*Math.cos(o.theta));
+  camera.lookAt(o.target);
+  if(anim.on){
+    const now=ts||0; const dt=anim.last?Math.min((now-anim.last)/1000,0.05):0; anim.last=now;
+    anim.phase += dt*1.6;
+    const f=0.5-0.5*Math.cos(anim.phase);   // smooth 0..1..0
+    updateBeamFactor(f);
+    $('vpLoad').textContent='LOAD \u00d7'+f.toFixed(2);
+  }
+  renderer.render(scene,camera);
+}
+
+function buildProfile(sec, sceneScale){
+  const pts=[];
+  if(sec.kind==='rect'||sec.kind==='custom'){
+    const b=(sec.b||sec.h)*sceneScale, h=(sec.h)*sceneScale;
+    pts.push([ b/2,-h/2],[ b/2, h/2],[-b/2, h/2],[-b/2,-h/2]);
+  } else {
+    const r=(sec.d/2)*sceneScale, n=40;
+    for(let i=0;i<n;i++){const a=2*Math.PI*i/n; pts.push([r*Math.sin(a), r*Math.cos(a)]);}
+  }
+  return pts;
+}
+
+function buildBeamMesh(type,L,funcs,sec,criterion){
+  const S=64, lenScene=12, xScale=lenScene/L;
+  const sizeRef=(sec.kind==='rect'||sec.kind==='custom')?Math.max(sec.b||sec.h, sec.h):sec.d;
+  const secScale=2.0/Math.max(sizeRef,1e-6);
+  const profile=buildProfile(sec, secScale), P=profile.length;
+  const vmax=Math.max(funcs.vmax,1e-12), deflScale=1.8/vmax;
+
+  let sMax=1e-9;
+  for(let i=0;i<=S;i++) sMax=Math.max(sMax, stationStress(sec,funcs,L*i/S,criterion));
+
+  const positions=[], colors=[], indices=[], halfLen=lenScene/2;
+  const pyBase=[], dyFull=[], sFrac=[];
+  for(let i=0;i<=S;i++){
+    const x=L*i/S, xScene=-halfLen + x*xScale;
+    dyFull[i] = -funcs.v(x)*deflScale;
+    sFrac[i]  = stationStress(sec,funcs,x,criterion)/sMax;
+    const col=jet(sFrac[i]);
+    for(let j=0;j<P;j++){ const pz=profile[j][0], py=profile[j][1];
+      positions.push(xScene, py+dyFull[i], pz);
+      pyBase.push(py);
+      colors.push(col[0],col[1],col[2]); }
+  }
+  for(let i=0;i<S;i++) for(let j=0;j<P;j++){
+    const a=i*P+j, b=i*P+(j+1)%P, c=(i+1)*P+j, d=(i+1)*P+(j+1)%P;
+    indices.push(a,c,b, b,c,d);
+  }
+  const cap=(start,flip)=>{ for(let j=1;j<P-1;j++){
+    if(flip) indices.push(start, start+j, start+j+1); else indices.push(start, start+j+1, start+j); } };
+  cap(0,true); cap(S*P,false);
+
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geo.setIndex(indices); geo.computeVertexNormals();
+
+  const mat=new THREE.MeshStandardMaterial({vertexColors:true, metalness:0.12, roughness:0.55});
+  const mesh=new THREE.Mesh(geo,mat);
+  const wire=new THREE.LineSegments(new THREE.WireframeGeometry(geo),
+    new THREE.LineBasicMaterial({color:0x0a1420, transparent:true, opacity:0.18}));
+  const g=new THREE.Group(); g.add(mesh); g.add(wire);
+
+  beamData={geo, wire, S, P, pyBase, dyFull, sFrac};
+  return {group:g, halfLen, secScale};
+}
+
+function updateBeamFactor(f){
+  const b=beamData; if(!b)return;
+  const pos=b.geo.attributes.position.array, col=b.geo.attributes.color.array;
+  b.wire.visible = (f>0.995);          // hide wireframe mid-ramp so it never lags the surface
+  for(let i=0;i<=b.S;i++){
+    const dy=f*b.dyFull[i]; const c=jet(Math.min(1,f*b.sFrac[i]));
+    for(let j=0;j<b.P;j++){ const idx=i*b.P+j;
+      pos[idx*3+1]=b.pyBase[idx]+dy;
+      col[idx*3]=c[0]; col[idx*3+1]=c[1]; col[idx*3+2]=c[2]; }
+  }
+  b.geo.attributes.position.needsUpdate=true;
+  b.geo.attributes.color.needsUpdate=true;
+  b.geo.computeVertexNormals();
+}
+
+function buildSupports(type, halfLen, secScale, sec){
+  const g=new THREE.Group();
+  const matWall=new THREE.MeshStandardMaterial({color:0x1c3550, metalness:0.2, roughness:0.7});
+  const matSupp=new THREE.MeshStandardMaterial({color:0x24405e, metalness:0.2, roughness:0.7});
+  const secH=(sec.kind==='rect'||sec.kind==='custom'? sec.h : sec.d)*secScale;
+  if(type.startsWith('cant')){
+    const wall=new THREE.Mesh(new THREE.BoxGeometry(0.5, secH*2.6+2, secH*2.6+2), matWall);
+    wall.position.set(-halfLen-0.3, 0, 0); g.add(wall);
+  } else {
+    const mk=xs=>{ const p=new THREE.Mesh(new THREE.ConeGeometry(0.7,1.3,4), matSupp);
+      p.rotation.y=Math.PI/4; p.position.set(xs, -secH/2-0.75, 0); g.add(p); };
+    mk(-halfLen); mk(halfLen);
+    const base=new THREE.Mesh(new THREE.BoxGeometry(halfLen*2+2, 0.25, 2), matWall);
+    base.position.set(0, -secH/2-1.45, 0); g.add(base);
+  }
+  return g;
+}
+function buildLoads(type, halfLen, secScale, sec){
+  const g=new THREE.Group();
+  const secH=(sec.kind==='rect'||sec.kind==='custom'? sec.h : sec.d)*secScale;
+  const amberMat=new THREE.MeshStandardMaterial({color:0xf2a94e, metalness:0.3, roughness:0.4, emissive:0x3a2200, emissiveIntensity:0.5});
+  const topY=secH/2;
+  function arrow(x,len){ const grp=new THREE.Group();
+    const shaft=new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.055,len,8), amberMat);
+    shaft.position.y=len/2+0.35; grp.add(shaft);
+    const head=new THREE.Mesh(new THREE.ConeGeometry(0.18,0.4,10), amberMat);
+    head.position.y=0.35; head.rotation.x=Math.PI; grp.add(head);
+    grp.position.set(x, topY, 0); return grp; }
+  if(type==='cantP'){ g.add(arrow(halfLen,1.6)); }
+  else if(type==='ssP'){ g.add(arrow(0,1.6)); }
+  else { const n=9; for(let i=0;i<=n;i++) g.add(arrow(-halfLen+(2*halfLen)*i/n, 1.05)); }
+  return g;
+}
+
+/* ---------- state for PDF ---------- */
+let lastState=null;
+
+function compute(){
+  const type=$('beamType').value;
+  const L=parseFloat($('length').value);
+  const load=parseFloat($('loadVal').value);
+  const E=parseFloat($('matE').value)*1000;
+  const Sy=parseFloat($('matSy').value);
+  const criterion=$('criterion').value;
+  const sec=getSection();
+  if(!L||!sec.I||!sec.c||!E||L<=0||sec.I<=0||sec.c<=0) return;
+
+  const funcs=getBeamFuncs(type,L,load,E,sec.I);
+  const s=sample(funcs.v,L,120), xs=s.xs;
+  const Vys=xs.map(funcs.V), Mys=xs.map(funcs.M);
+
+  drawPlot('svgShear',xs,Vys,L,'var(--teal)');
+  drawPlot('svgMoment',xs,Mys,L,'var(--amber)');
+
+  const bendMax=funcs.Mmax*sec.c/sec.I;
+  // governing stress for active criterion
+  let govMax=bendMax;
+  if(criterion==='vm'){
+    govMax=1e-9;
+    for(let i=0;i<=200;i++) govMax=Math.max(govMax, stationVonMises(sec, funcs.M(L*i/200), funcs.V(L*i/200)));
+  }
+  const fos=Sy/govMax;
+  const fosStr=fos<100?fmt(fos,2):'>100';
+  const fosCls='v '+(fos<1?'warn':(fos<1.5?'':'ok'));
+
+  $('hdrShear').textContent=fmt(funcs.Vmax,1)+' N';
+  $('hdrMoment').textContent=fmt(funcs.Mmax/1000,3)+' N\u00b7m';
+  $('rDefl').textContent=fmt(funcs.vmax,4)+' mm';
+  $('rMoment').textContent=fmt(funcs.Mmax/1000,3)+' N\u00b7m';
+  $('rShear').textContent=fmt(funcs.Vmax,1)+' N';
+  if(criterion==='vm'){ $('rStressK').innerHTML='Max &sigma; von Mises'; $('rStress').textContent=fmt(govMax,2)+' MPa';
+    $('cbCap').textContent='von Mises \u03c3vm'; }
+  else { $('rStressK').innerHTML='Max &sigma; bending'; $('rStress').textContent=fmt(bendMax,2)+' MPa';
+    $('cbCap').textContent='Bending stress'; }
+  $('rFOS').textContent=fosStr; $('rFOS').className=fosCls;
+
+  $('vpCase').textContent=funcs.name;
+  $('vpDefl').textContent=fmt(funcs.vmax,3)+' mm';
+  $('vpFOS').textContent=fosStr; $('vpFOS').className='v '+(fos<1?'warn':(fos<1.5?'':'ok'));
+  $('cbMax').textContent=fmt(govMax,1)+' MPa';
+
+  while(beamGroup.children.length) beamGroup.remove(beamGroup.children[0]);
+  const beam=buildBeamMesh(type,L,funcs,sec,criterion);
+  beamGroup.add(beam.group);
+  beamGroup.add(buildSupports(type,beam.halfLen,beam.secScale,sec));
+  beamGroup.add(buildLoads(type,beam.halfLen,beam.secScale,sec));
+  if(anim.on) updateBeamFactor(0.5-0.5*Math.cos(anim.phase)); // keep ramp consistent after rebuild
+
+  // save for PDF
+  const secDesc = sec.kind==='rect'?`Rectangular b=${$('dim1').value} h=${$('dim2').value} mm`
+    : sec.kind==='circ'?`Circular solid d=${$('dim1').value} mm`
+    : sec.kind==='tube'?`Circular tube do=${$('dim1').value} di=${$('dim2').value} mm`
+    : `Custom I=${$('dim1').value} mm^4, c=${$('dim2').value} mm`;
+  lastState={
+    caseName:funcs.name, L, loadLabel:(type==='cantU'||type==='ssU')?'w':'P', load,
+    secDesc, I:sec.I, c:sec.c, material:$('material').options[$('material').selectedIndex].text,
+    E:parseFloat($('matE').value), Sy, criterion,
+    vmax:funcs.vmax, Mmax:funcs.Mmax, Vmax:funcs.Vmax, bendMax, govMax, fos,
+    xs, Vys, Mys
+  };
+}
+
+/* ---------- PDF export ---------- */
+function pdfMiniPlot(doc, x0,y0,w,h, xs, ys, L, color){
+  const maxAbs=Math.max(...ys.map(Math.abs),1e-9);
+  const midY=y0+h/2;
+  doc.setDrawColor(150); doc.setLineWidth(0.15);
+  doc.line(x0, midY, x0+w, midY);            // zero axis
+  doc.setDrawColor(color[0],color[1],color[2]); doc.setLineWidth(0.4);
+  let px0=null,py0=null;
+  xs.forEach((x,i)=>{
+    const px=x0+(x/L)*w, py=midY-(ys[i]/maxAbs)*(h/2-1);
+    if(px0!==null) doc.line(px0,py0,px,py);
+    px0=px; py0=py;
+  });
+}
+function exportPDF(){
+  if(!window.jspdf||!window.jspdf.jsPDF){ alert('PDF library did not load — check your connection and reload.'); return; }
+  if(!lastState){ return; }
+  const st=lastState;
+  const doc=new window.jspdf.jsPDF({unit:'mm',format:'a4'});
+  const M=16, W=210;
+
+  // header
+  doc.setFillColor(12,26,43); doc.rect(0,0,W,26,'F');
+  doc.setTextColor(220,233,247); doc.setFont('courier','bold'); doc.setFontSize(20);
+  doc.text('BEAMLINE',M,15);
+  doc.setFont('courier','normal'); doc.setFontSize(8); doc.setTextColor(150,180,210);
+  doc.text('STRUCTURAL CALCULATION SHEET',M,21);
+  doc.setTextColor(150,180,210);
+  doc.text(new Date().toLocaleString(), W-M, 21, {align:'right'});
+
+  let y=38;
+  doc.setTextColor(30,40,55); doc.setFont('helvetica','bold'); doc.setFontSize(11);
+  doc.text('Inputs',M,y); y+=2; doc.setDrawColor(200); doc.line(M,y,W-M,y); y+=6;
+  doc.setFont('courier','normal'); doc.setFontSize(9); doc.setTextColor(40,40,40);
+  const rows=[
+    ['Load case', st.caseName],
+    ['Span length L', st.L+' mm'],
+    ['Applied load '+st.loadLabel, st.load+(st.loadLabel==='w'?' N/mm':' N')],
+    ['Cross-section', st.secDesc],
+    ['Second moment I', st.I.toExponential(3)+' mm^4'],
+    ['Extreme fiber c', st.c.toFixed(2)+' mm'],
+    ['Material', st.material],
+    ['Young modulus E', st.E+' GPa'],
+    ['Yield strength Sy', st.Sy+' MPa'],
+    ['Failure criterion', st.criterion==='vm'?'von Mises (incl. transverse shear)':'Bending stress']
+  ];
+  rows.forEach(r=>{ doc.setTextColor(90,90,90); doc.text(r[0],M,y);
+    doc.setTextColor(20,20,20); doc.text(String(r[1]),M+55,y); y+=6; });
+
+  y+=4;
+  doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(30,40,55);
+  doc.text('Results',M,y); y+=2; doc.line(M,y,W-M,y); y+=6;
+  doc.setFont('courier','normal'); doc.setFontSize(9);
+  const res=[
+    ['Max deflection', st.vmax.toFixed(4)+' mm'],
+    ['Max bending moment', (st.Mmax/1000).toFixed(3)+' N*m'],
+    ['Max shear force', st.Vmax.toFixed(1)+' N'],
+    ['Max bending stress', st.bendMax.toFixed(2)+' MPa'],
+    [st.criterion==='vm'?'Governing von Mises stress':'Governing stress', st.govMax.toFixed(2)+' MPa'],
+    ['Factor of safety', (st.fos<100?st.fos.toFixed(2):'>100')]
+  ];
+  res.forEach(r=>{ doc.setTextColor(90,90,90); doc.text(r[0],M,y);
+    doc.setTextColor(20,20,20); doc.text(String(r[1]),M+65,y); y+=6; });
+
+  // 3D snapshot
+  y+=4;
+  doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(30,40,55);
+  doc.text('3D deflected model',M,y); y+=3;
+  try{
+    renderer.render(scene,camera);
+    const img=renderer.domElement.toDataURL('image/png');
+    const iw=W-2*M, ih=iw*renderer.domElement.height/renderer.domElement.width;
+    doc.setFillColor(8,15,24); doc.rect(M,y,iw,ih,'F');
+    doc.addImage(img,'PNG',M,y,iw,ih);
+    y+=ih+8;
+  }catch(e){ y+=4; }
+
+  // diagrams
+  const half=(W-2*M-8)/2, dh=26;
+  doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(30,40,55);
+  doc.text('Shear V(x)',M,y); doc.text('Moment M(x)',M+half+8,y);
+  y+=3;
+  doc.setDrawColor(210); doc.rect(M,y,half,dh); doc.rect(M+half+8,y,half,dh);
+  pdfMiniPlot(doc,M+2,y+2,half-4,dh-4, st.xs, st.Vys, st.L,[111,180,199]);
+  pdfMiniPlot(doc,M+half+10,y+2,half-4,dh-4, st.xs, st.Mys, st.L,[242,169,78]);
+  y+=dh+8;
+
+  doc.setFont('courier','normal'); doc.setFontSize(7); doc.setTextColor(130,130,130);
+  doc.text('Euler-Bernoulli linear-elastic small-deflection theory. Verify load-bearing parts with full FEA.',M,288);
+
+  doc.save('beamline_calc_sheet.pdf');
+}
+
+/* ---------- events ---------- */
+$('beamType').addEventListener('change',()=>{updateLoadLabel();compute();});
+$('sectionType').addEventListener('change',()=>{renderSectionFields();compute();});
+$('material').addEventListener('change',()=>{updateMaterialFields();compute();});
+$('criterion').addEventListener('change',compute);
+['length','loadVal','matE','matSy'].forEach(id=>$(id).addEventListener('input',compute));
+window.addEventListener('resize',sizeRenderer);
+
+$('btnAnim').addEventListener('click',()=>{
+  anim.on=!anim.on;
+  const b=$('btnAnim');
+  if(anim.on){ anim.phase=0; anim.last=0; b.innerHTML='&#10073;&#10073;&nbsp; Stop animation'; b.classList.add('active'); $('vpLoad').style.opacity='1'; }
+  else { b.innerHTML='&#9654;&nbsp; Animate load ramp'; b.classList.remove('active'); $('vpLoad').style.opacity='0'; updateBeamFactor(1); }
+});
+$('btnPDF').addEventListener('click',exportPDF);
+
+renderSectionFields(); updateLoadLabel(); updateMaterialFields();
+initThree(); compute();
+</script>
+</body>
+</html>
